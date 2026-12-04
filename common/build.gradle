@@ -1,0 +1,29 @@
+plugins {
+	id 'net.neoforged.moddev' version '2.0.148'
+}
+
+neoForge {
+	// Vanilla-only (NeoForm) mode: common compiles against plain Minecraft.
+	neoFormVersion = project.neoform_version
+}
+
+// Shared code: Minecraft (screens, key, command, chat), Simple Voice Chat's
+// microphone classes, Mixin annotations, and the libraries the game ships.
+dependencies {
+	// Annotations only; non-transitive so its ASM version can't clash with Minecraft's pinned one.
+	compileOnly("net.fabricmc:sponge-mixin:${project.mixin_version}") { transitive = false }
+	// The microphone classes are the same in every loader's jar; the Fabric one is used to compile.
+	compileOnly("maven.modrinth:simple-voice-chat:fabric-${project.voicechat_version}") { transitive = false }
+	compileOnly 'org.slf4j:slf4j-api:2.0.17'
+	compileOnly 'com.google.code.gson:gson:2.13.2'
+
+	testImplementation 'org.junit.jupiter:junit-jupiter:5.13.4'
+	testRuntimeOnly 'org.junit.platform:junit-platform-launcher:1.13.4'
+	testImplementation 'org.slf4j:slf4j-api:2.0.17'
+	testImplementation 'com.google.code.gson:gson:2.13.2'
+	testImplementation("maven.modrinth:simple-voice-chat:fabric-${project.voicechat_version}") { transitive = false }
+}
+
+test {
+	useJUnitPlatform()
+}

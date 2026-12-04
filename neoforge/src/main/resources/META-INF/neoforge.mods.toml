@@ -1,0 +1,36 @@
+modLoader = "javafml"
+loaderVersion = "[1,)"
+license = "${mod_license}"
+
+[[mods]]
+modId = "${mod_id}"
+version = "${mod_version}"
+displayName = "${mod_name}"
+authors = "${mod_authors}"
+description = '''${mod_description}'''
+iconFile = "assets/gmic_voicechat/icon.png"
+displayURL = "https://discord.gg/DhBbAzugZ9"
+
+[[mixins]]
+config = "gmic_voicechat.mixins.json"
+
+[[dependencies.${mod_id}]]
+modId = "neoforge"
+type = "required"
+versionRange = "[26.1,)"
+ordering = "NONE"
+side = "CLIENT"
+
+[[dependencies.${mod_id}]]
+modId = "minecraft"
+type = "required"
+versionRange = "[${minecraft_version_min},${minecraft_version_next})"
+ordering = "NONE"
+side = "CLIENT"
+
+[[dependencies.${mod_id}]]
+modId = "voicechat"
+type = "required"
+versionRange = "[${voicechat_version_min},)"
+ordering = "AFTER"
+side = "CLIENT"

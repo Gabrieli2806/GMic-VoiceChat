@@ -1,0 +1,21 @@
+pluginManagement {
+	repositories {
+		maven { name = 'Fabric'; url = 'https://maven.fabricmc.net/' }
+		maven { name = 'NeoForged'; url = 'https://maven.neoforged.net/releases' }
+		maven { name = 'MinecraftForge'; url = 'https://maven.minecraftforge.net/' }
+		mavenCentral()
+		gradlePluginPortal()
+	}
+}
+
+plugins {
+	// Lets Gradle download the Java 25 toolchain on machines (and CI) that don't have it.
+	id 'org.gradle.toolchains.foojay-resolver-convention' version '1.0.0'
+}
+
+rootProject.name = 'gmic-voicechat'
+
+include 'common'
+include 'fabric'
+include 'neoforge'
+include 'forge'

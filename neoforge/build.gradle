@@ -1,0 +1,41 @@
+plugins {
+	id 'net.neoforged.moddev' version '2.0.148'
+}
+
+neoForge {
+	version = project.neoforge_version
+
+	runs {
+		client {
+			client()
+			gameDirectory = file('run')
+		}
+	}
+
+	mods {
+		"${project.mod_id}" {
+			sourceSet sourceSets.main
+		}
+	}
+}
+
+dependencies {
+	// Required at runtime, and the dev run loads it as a mod.
+	implementation "maven.modrinth:simple-voice-chat:neoforge-${project.voicechat_version}"
+
+	compileOnly project(':common')
+}
+
+// MultiLoader-Template pattern: compile common's sources into this loader's jar.
+tasks.named('compileJava', JavaCompile) {
+	source(project(':common').sourceSets.main.allJava)
+}
+
+tasks.named('processResources', ProcessResources) {
+	from project(':common').sourceSets.main.resources
+}
+
+tasks.named('sourcesJar', Jar) {
+	from project(':common').sourceSets.main.allSource
+	duplicatesStrategy = DuplicatesStrategy.EXCLUDE
+}

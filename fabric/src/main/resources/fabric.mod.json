@@ -1,0 +1,36 @@
+{
+	"schemaVersion": 1,
+	"id": "${mod_id}",
+	"version": "${mod_version}",
+	"name": "${mod_name}",
+	"description": "${mod_description}",
+	"authors": [
+		"${mod_authors}"
+	],
+	"contact": {
+		"homepage": "https://discord.gg/DhBbAzugZ9"
+	},
+	"license": "${mod_license}",
+	"icon": "assets/gmic_voicechat/icon.png",
+	"environment": "client",
+	"entrypoints": {
+		"client": [
+			"com.g2806.gmicvoicechat.fabric.GMicVoiceChatFabricClient"
+		],
+		"modmenu": [
+			"com.g2806.gmicvoicechat.fabric.GMicModMenu"
+		]
+	},
+	"mixins": [
+		"gmic_voicechat.mixins.json"
+	],
+	"depends": {
+		"fabricloader": "*",
+		"minecraft": ">=${minecraft_version_min} <${minecraft_version_next}",
+		"java": ">=${java_version}",
+		"voicechat": ">=${voicechat_version_min}",
+		"fabric-command-api-v2": "*",
+		"fabric-key-mapping-api-v1": "*",
+		"fabric-lifecycle-events-v1": "*"
+	}
+}

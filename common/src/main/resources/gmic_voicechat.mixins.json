@@ -1,0 +1,14 @@
+{
+  "required": false,
+  "minVersion": "0.8",
+  "package": "com.g2806.gmicvoicechat.mixin",
+  "compatibilityLevel": "JAVA_21",
+  "client": [
+    "MicrophoneManagerMixin",
+    "SelectDeviceScreenMixin",
+    "VoiceChatScreenMixin"
+  ],
+  "injectors": {
+    "defaultRequire": 0
+  }
+}
