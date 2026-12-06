@@ -15,8 +15,8 @@ The mod adds a microphone named "GMic (phone)" to Simple Voice Chat; pick it in 
 
 The phone's audio reaches the game in one of two ways:
 
-- **Straight to the game:** the phone finds the game on the same Wi-Fi (listed as "PC name (Minecraft)") and connects to it. The first time, the game asks you to accept the phone. No GMic app on the PC is needed.
-- **Through GMic on Windows:** with "Minecraft voice chat" turned on in its settings, the GMic Windows app passes on whatever phone it receives, over Wi-Fi, Bluetooth or USB cable, with its own settings.
+- **Straight to the game:** the phone finds the game on the same Wi-Fi (listed as "PC name (Minecraft)") and connects to it. The first time, the game asks in the chat whether to accept the phone: click **[Accept]** or **[Refuse]**. No GMic app on the PC is needed.
+- **Through GMic on Windows:** with "Other compatible apps" turned on in its settings (Extra compatibility), the GMic Windows app passes on whatever phone it receives, over Wi-Fi, Bluetooth or USB cable, with its own settings.
 
 By default both are on, and audio from the GMic Windows app wins while it is streaming. Without a phone the microphone is silent.
 

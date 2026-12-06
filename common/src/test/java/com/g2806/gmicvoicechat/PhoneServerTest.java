@@ -217,4 +217,52 @@ class PhoneServerTest {
         assertEquals(0, microphone.available());
         microphone.close();
     }
+
+    @Test
+    void aPhoneThatLeavesWhileWaitingCannotBeAcceptedLater() throws Exception {
+        int port = startHub(false);
+        connect(port);
+        send("auth", null);
+        assertEquals("pending", next().get("payload").getAsString());
+        long until = System.currentTimeMillis() + 5000;
+        while (hub.pendingPhoneName() == null && System.currentTimeMillis() < until) {
+            Thread.sleep(20);
+        }
+        int number = hub.pendingApprovalNumber();
+        assertTrue(number > 0);
+
+        socket.abort();
+        socket = null;
+        until = System.currentTimeMillis() + 5000;
+        while (hub.pendingApprovalNumber() != 0 && System.currentTimeMillis() < until) {
+            Thread.sleep(20);
+        }
+
+        assertEquals(0, hub.pendingApprovalNumber());
+        assertFalse(hub.answerApproval(true, number));
+        assertFalse(hub.config().isTrusted(DEVICE));
+    }
+
+    @Test
+    void aBrowserPageCannotConnect() throws Exception {
+        int port = startHub(false);
+        // The server opens its port on its own thread; give it a moment.
+        java.net.Socket opened = null;
+        for (int i = 0; i < 50 && opened == null; i++) {
+            try {
+                opened = new java.net.Socket("127.0.0.1", port);
+            } catch (java.net.ConnectException notYet) {
+                Thread.sleep(50);
+            }
+        }
+        assertNotNull(opened);
+        try (java.net.Socket raw = opened) {
+            raw.setSoTimeout(5000);
+            raw.getOutputStream().write(String.join("\r\n", "GET /gmic/ HTTP/1.1", "Host: 127.0.0.1", "Upgrade: websocket",
+                    "Connection: Upgrade", "Sec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==", "Sec-WebSocket-Version: 13",
+                    "Origin: https://example.com", "", "").getBytes(java.nio.charset.StandardCharsets.ISO_8859_1));
+            // Closed without the 101 answer.
+            assertEquals(-1, raw.getInputStream().read());
+        }
+    }
 }

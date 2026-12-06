@@ -39,8 +39,14 @@ final class PhoneServer {
 
         boolean isTrusted(String deviceId);
 
-        /** Asks the player; blocks until answered or timed out. */
-        boolean approve(String deviceId, String deviceName);
+        /**
+         * Asks the player; blocks until answered or timed out. {@code request} identifies
+         * this ask, so a phone that leaves while waiting can withdraw it.
+         */
+        boolean approve(Object request, String deviceId, String deviceName);
+
+        /** The phone behind {@code request} disconnected before the player answered. */
+        void approvalAbandoned(Object request);
 
         void phoneConnected(String deviceName);
 
@@ -48,6 +54,14 @@ final class PhoneServer {
     }
 
     private static final int DISCOVERY_PORT = 19801;
+
+    /** Connections that have not been accepted yet; more are closed at once. */
+    private static final int MAX_WAITING_CONNECTIONS = 4;
+
+    /** Time a new connection has to say who it is. */
+    private static final int AUTH_TIMEOUT_MS = 10_000;
+
+    private final java.util.concurrent.atomic.AtomicInteger waitingConnections = new java.util.concurrent.atomic.AtomicInteger();
     private static final Gson GSON = new Gson();
 
     private final int controlPort;
@@ -123,20 +137,40 @@ final class PhoneServer {
             } catch (IOException e) {
                 return;
             }
+            // Only devices on this PC's own networks: a PC with a public IPv6 address, or a
+            // firewall rule that allows public networks, would otherwise be reachable from outside.
+            if (!isLocal(socket.getInetAddress()) || waitingConnections.incrementAndGet() > MAX_WAITING_CONNECTIONS) {
+                if (isLocal(socket.getInetAddress())) waitingConnections.decrementAndGet();
+                closeQuietly(socket);
+                continue;
+            }
             daemon("GMic phone", () -> serve(socket));
         }
     }
 
+    /** Takes a connection off the waiting count once, whichever way it stops waiting. */
+    private void uncount(java.util.concurrent.atomic.AtomicBoolean counted) {
+        if (counted.compareAndSet(true, false)) {
+            waitingConnections.decrementAndGet();
+        }
+    }
+
+    static boolean isLocal(InetAddress address) {
+        return address.isLoopbackAddress() || address.isSiteLocalAddress() || address.isLinkLocalAddress();
+    }
+
     private void serve(Socket socket) {
         WebSocketConnection connection = null;
+        java.util.concurrent.atomic.AtomicBoolean counted = new java.util.concurrent.atomic.AtomicBoolean(true);
         try {
             socket.setTcpNoDelay(true);
-            // The phone pings every 15 s, so a minute of silence is a dead link.
-            socket.setSoTimeout(60_000);
+            socket.setSoTimeout(AUTH_TIMEOUT_MS);
             connection = new WebSocketConnection(socket);
             connection.handshake();
 
             JsonObject auth = parse(connection.readText());
+            // The phone pings every 15 s, so a minute of silence is a dead link.
+            socket.setSoTimeout(60_000);
             if (auth == null || !"auth".equals(text(auth, "type"))) {
                 return;
             }
@@ -149,6 +183,7 @@ final class PhoneServer {
             String deviceName = name == null || name.isEmpty() ? "Unknown" : name;
 
             if (host.isTrusted(deviceId)) {
+                uncount(counted);
                 accept(connection, deviceName);
             } else {
                 send(connection, "authResult", "pending");
@@ -158,8 +193,9 @@ final class PhoneServer {
                 WebSocketConnection waiting = connection;
                 daemon("GMic phone approval", () -> {
                     try {
-                        if (host.approve(deviceId, deviceName)) {
+                        if (host.approve(waiting, deviceId, deviceName)) {
                             accept(waiting, deviceName);
+                            uncount(counted);
                         } else {
                             send(waiting, "authResult", "denied");
                             waiting.close();
@@ -180,20 +216,37 @@ final class PhoneServer {
         } catch (IOException | RuntimeException e) {
             // A dropped link or a malformed message ends this phone's session, nothing more.
         } finally {
-            if (connection != null) connection.close();
-            else closeQuietly(socket);
+            uncount(counted);
+            if (connection != null) {
+                connection.close();
+                // A phone that leaves while the player is being asked withdraws the question,
+                // so a late [Accept] cannot trust a device that is gone.
+                host.approvalAbandoned(connection);
+            } else {
+                closeQuietly(socket);
+            }
             released(connection);
         }
     }
 
     /** Makes this phone the one in use. A phone already connected is replaced. */
     private synchronized void accept(WebSocketConnection connection, String deviceName) throws IOException {
+        if (connection.isClosed()) {
+            throw new IOException("The phone left before it was accepted");
+        }
         WebSocketConnection previous = activeClient;
         activeClient = connection;
         if (previous != null && previous != connection) previous.close();
         stopAudio();
         phoneName = deviceName;
-        send(connection, "authResult", "ok");
+        try {
+            send(connection, "authResult", "ok");
+        } catch (IOException e) {
+            // Gone at the last moment: nothing must stay shown as connected.
+            activeClient = null;
+            phoneName = null;
+            throw e;
+        }
         host.phoneConnected(deviceName);
     }
 

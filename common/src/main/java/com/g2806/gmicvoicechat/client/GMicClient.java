@@ -10,7 +10,9 @@ import net.minecraft.ChatFormatting;
 import net.minecraft.client.KeyMapping;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.screens.Screen;
+import net.minecraft.network.chat.ClickEvent;
 import net.minecraft.network.chat.Component;
+import net.minecraft.network.chat.HoverEvent;
 import net.minecraft.network.chat.MutableComponent;
 import net.minecraft.resources.Identifier;
 
@@ -54,6 +56,63 @@ public final class GMicClient {
         });
     }
 
+    // The last ask posted in the chat, so each is posted once, when a world is open.
+    private static int approvalPosted;
+
+    /** A phone asking to connect: its line in the chat, with [Accept] and [Refuse]. */
+    private static void postApproval(Minecraft minecraft, GMicHub hub) {
+        int number = hub.pendingApprovalNumber();
+        if (number == 0 || number == approvalPosted || minecraft.player == null) {
+            return;
+        }
+        String name = hub.pendingPhoneName();
+        if (name == null) {
+            return;
+        }
+        approvalPosted = number;
+        chat(minecraft, text("chat.approve", name)
+                .append(" ").append(chatButton("chat.accept", ChatFormatting.GREEN, ALLOW_COMMAND + " " + number))
+                .append(" ").append(chatButton("chat.refuse", ChatFormatting.RED, DENY_COMMAND + " " + number)));
+    }
+
+    private static final String ALLOW_COMMAND = "gmic allow";
+    private static final String DENY_COMMAND = "gmic deny";
+
+    /** A clickable [Accept] or [Refuse] in the chat line that asks about a phone. */
+    private static MutableComponent chatButton(String key, ChatFormatting color, String command) {
+        return Component.literal("[").append(text(key)).append("]").withStyle(style -> style
+                .withColor(color)
+                .withBold(true)
+                .withClickEvent(new ClickEvent.RunCommand("/" + command))
+                .withHoverEvent(new HoverEvent.ShowText(text(key + ".hover"))));
+    }
+
+    /**
+     * Handles a click on [Accept] or [Refuse] in the chat. A clicked command goes to the
+     * server, which does not know /gmic (the mod is client only), so the game would show a
+     * "command not recognized" confirmation instead; this answers it here. Returns false for
+     * any other command, which then runs as usual.
+     */
+    public static boolean handleClickedCommand(String command, Screen screenAfter) {
+        String trimmed = command.startsWith("/") ? command.substring(1) : command;
+        boolean allow = trimmed.startsWith(ALLOW_COMMAND + " ");
+        if (!allow && !trimmed.startsWith(DENY_COMMAND + " ")) {
+            return false;
+        }
+        int number;
+        try {
+            number = Integer.parseInt(trimmed.substring(trimmed.lastIndexOf(' ') + 1));
+        } catch (NumberFormatException e) {
+            return false;
+        }
+        Minecraft minecraft = Minecraft.getInstance();
+        // The button answers only the phone its line named: a newer or withdrawn ask is "expired".
+        boolean answered = number > 0 && GMicVoiceChat.hub().answerApproval(allow, number);
+        chat(minecraft, text(!answered ? "chat.expired" : allow ? "chat.allowed" : "chat.denied"));
+        minecraft.setScreen(screenAfter);
+        return true;
+    }
+
     /** Called by the loader at the end of every client tick. */
     public static void tick() {
         Minecraft minecraft = Minecraft.getInstance();
@@ -76,6 +135,8 @@ public final class GMicClient {
             };
             minecraft.setScreenAndShow(screen);
         }
+
+        postApproval(minecraft, GMicVoiceChat.hub());
 
         // Once per game, the first time a world is loaded: where the setup is.
         if (!hintShown && minecraft.player != null) {

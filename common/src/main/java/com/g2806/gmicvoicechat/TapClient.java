@@ -120,7 +120,7 @@ public final class TapClient {
                     // Said once, not every two seconds.
                     reportedFailure = true;
                     GMicVoiceChat.LOGGER.info("GMic is not reachable on port {} ({}). Open GMic on this PC and turn on "
-                            + "\"Minecraft voice chat\" in its settings; the mod keeps trying.", port, e.getMessage());
+                            + "\"Other compatible apps\" in its settings (Extra compatibility); the mod keeps trying.", port, e.getMessage());
                 }
             } finally {
                 connected = false;

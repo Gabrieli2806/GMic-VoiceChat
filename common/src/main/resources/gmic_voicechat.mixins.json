@@ -4,6 +4,7 @@
   "package": "com.g2806.gmicvoicechat.mixin",
   "compatibilityLevel": "JAVA_21",
   "client": [
+    "ClientPacketListenerMixin",
     "MicrophoneManagerMixin",
     "SelectDeviceScreenMixin",
     "VoiceChatScreenMixin"

@@ -66,6 +66,9 @@ public final class GMicHub implements PhoneServer.Host {
     private final Object approvalLock = new Object();
     private CompletableFuture<Boolean> pendingApproval;
     private String pendingDeviceName;
+    private Object pendingRequest;
+    // Numbers each ask, so a chat button answers the phone its line named and not a newer one.
+    private int approvalNumber;
 
     public GMicHub(GMicConfig config) {
         this.config = config;
@@ -134,11 +137,15 @@ public final class GMicHub implements PhoneServer.Host {
             PhoneServer server = new PhoneServer(config.standalonePort(), config.discoverable, this);
             try {
                 server.start();
-                if (!running) {
-                    server.stop();
-                    return;
+                // Checked and set under the same lock stop() holds, so a stop in between
+                // cannot leave this server open with nobody to close it.
+                synchronized (this) {
+                    if (!running) {
+                        server.stop();
+                        return;
+                    }
+                    phone = server;
                 }
-                phone = server;
                 phonePortBusy = false;
                 GMicVoiceChat.LOGGER.info("The GMic phone app can connect straight to the game on port {}.", config.standalonePort());
                 return;
@@ -295,8 +302,9 @@ public final class GMicHub implements PhoneServer.Host {
     }
 
     @Override
-    public boolean approve(String deviceId, String deviceName) {
+    public boolean approve(Object request, String deviceId, String deviceName) {
         CompletableFuture<Boolean> answer = new CompletableFuture<>();
+        int number;
         synchronized (approvalLock) {
             // A newer request replaces an unanswered one.
             if (pendingApproval != null) {
@@ -304,9 +312,12 @@ public final class GMicHub implements PhoneServer.Host {
             }
             pendingApproval = answer;
             pendingDeviceName = deviceName;
+            pendingRequest = request;
+            number = ++approvalNumber;
         }
-
-        say("chat.approve", clean(deviceName));
+        // The chat line with [Accept] and [Refuse] is posted by the client once a world is
+        // open (pendingApprovalNumber), so a phone that asks at the title screen is not missed.
+        GMicVoiceChat.LOGGER.info("Phone \"{}\" asks to connect (request {}).", clean(deviceName), number);
 
         boolean approved;
         try {
@@ -319,6 +330,7 @@ public final class GMicHub implements PhoneServer.Host {
             if (pendingApproval == answer) {
                 pendingApproval = null;
                 pendingDeviceName = null;
+                pendingRequest = null;
             }
         }
         if (approved) {
@@ -329,12 +341,36 @@ public final class GMicHub implements PhoneServer.Host {
 
     /** Answers the phone waiting for approval. False when none is waiting. */
     public boolean answerApproval(boolean allow) {
+        return answerApproval(allow, 0);
+    }
+
+    /**
+     * Answers ask number {@code number} (0: whichever is waiting). False when none is
+     * waiting, or when that ask was replaced, withdrawn or already answered.
+     */
+    public boolean answerApproval(boolean allow, int number) {
         synchronized (approvalLock) {
-            if (pendingApproval == null) {
+            if (pendingApproval == null || (number != 0 && number != approvalNumber)) {
                 return false;
             }
             pendingApproval.complete(allow);
             return true;
+        }
+    }
+
+    /** The number of the ask waiting for the player, or 0 when none is. */
+    public int pendingApprovalNumber() {
+        synchronized (approvalLock) {
+            return pendingApproval == null ? 0 : approvalNumber;
+        }
+    }
+
+    @Override
+    public void approvalAbandoned(Object request) {
+        synchronized (approvalLock) {
+            if (pendingApproval != null && pendingRequest == request) {
+                pendingApproval.complete(false);
+            }
         }
     }
 
@@ -370,7 +406,10 @@ public final class GMicHub implements PhoneServer.Host {
         StringBuilder out = new StringBuilder();
         for (int i = 0; i < name.length() && out.length() < 40; i++) {
             char c = name.charAt(i);
-            out.append(c < 0x20 || c == 0x7F || c == '§' ? ' ' : c);
+            // Control and format characters (right-to-left overrides among them) could make a
+            // name read as something else.
+            boolean hidden = c < 0x20 || c == 0x7F || c == '§' || Character.getType(c) == Character.FORMAT;
+            out.append(hidden ? ' ' : c);
         }
         return out.toString();
     }

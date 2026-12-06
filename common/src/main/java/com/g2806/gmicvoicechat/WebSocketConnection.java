@@ -54,8 +54,16 @@ final class WebSocketConnection {
         String key = null;
         for (String line : request.toString(StandardCharsets.ISO_8859_1).split("\r\n")) {
             int colon = line.indexOf(':');
-            if (colon > 0 && line.substring(0, colon).trim().equalsIgnoreCase("Sec-WebSocket-Key")) {
+            if (colon <= 0) {
+                continue;
+            }
+            String name = line.substring(0, colon).trim();
+            if (name.equalsIgnoreCase("Sec-WebSocket-Key")) {
                 key = line.substring(colon + 1).trim();
+            } else if (name.equalsIgnoreCase("Origin")) {
+                // Browsers always send Origin and the GMic app never does: without this check any
+                // web page the player opens could knock on the game and fill the chat with requests.
+                throw new IOException("Browser connections are not accepted");
             }
         }
         if (key == null || key.isEmpty()) {
@@ -164,6 +172,10 @@ final class WebSocketConnection {
         frame.write(payload);
         out.write(frame.toByteArray());
         out.flush();
+    }
+
+    boolean isClosed() {
+        return socket.isClosed();
     }
 
     void close() {
